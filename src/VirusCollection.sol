@@ -1,40 +1,73 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
-/**
-  NFTCollection.sol
-  - ERC721A (gas-efficient)
-  - Operator Filter (DefaultOperatorFilterer)
+/*
+  NFTCollection.sol - Remix-ready, USDT payments forwarded to a receiver contract
+  - ERC721A (chiru-labs)
+  - Operator Filter (OpenSea) DefaultOperatorFilterer
   - AccessControl + Ownable
   - Pausable, ReentrancyGuard
-  - Discount event (single active event at a time)
-  - Phased pricing (owner can define phases with price and cap; activePhase used)
+  - Payments in ERC20 (USDT) via SafeERC20
+  - DiscountEvent (single active)
+  - Phased pricing (phase-specific cap enforced)
   - ownerMint always available
-  - owner can mint leftover discounted supply for free after event ends
-  - reveal (manual): when not revealed, tokenURI returns unrevealedURI for all tokens
-  - token ids start at 0 (_startTokenId override)
-  - mint(uint256 count, uint256 externalId) emits Minted(address,uint256[],uint256)
+  - owner can mint leftover discounted tokens for free after event ended
+  - manual reveal (unrevealedURI until reveal)
+  - token ids start at 0
+  - mint(uint256 count, uint256 externalId) emits Minted(minter, tokenIds[], externalId)
+  - Payment route: user -> (transferFrom) -> receiverContract (address settable by owner)
 */
 
-import "ERC721A/contracts/ERC721A.sol";
-import "openzeppelin-contracts/contracts/access/Ownable.sol";
-import "openzeppelin-contracts/contracts/access/AccessControl.sol";
-import "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
-import "openzeppelin-contracts/contracts/utils/Pausable.sol";
-import "openzeppelin-contracts/contracts/utils/Strings.sol";
-import "openzeppelin-contracts/contracts/utils/Context.sol";
-import "openzeppelin-contracts/contracts/utils/Address.sol";
+import "https://raw.githubusercontent.com/chiru-labs/ERC721A/main/contracts/ERC721A.sol";
 
-import "operator-filter-registry/src/DefaultOperatorFilterer.sol";
-import "operator-filter-registry/src/IOperatorFilterRegistry.sol";
-contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Pausable, DefaultOperatorFilterer {
-    // Removed duplicate declaration of OPERATOR_FILTER_REGISTRY to resolve the error.
-    // Removed duplicate constructor to resolve the error.
+import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/IERC20.sol";
+import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/utils/SafeERC20.sol";
+import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/access/Ownable.sol";
+import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/access/AccessControl.sol";
+import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/ReentrancyGuard.sol";
+import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/Pausable.sol";
+import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/utils/Strings.sol";
+import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/utils/Address.sol";
+
+import "https://raw.githubusercontent.com/ProjectOpenSea/operator-filter-registry/main/src/DefaultOperatorFilterer.sol";
+import "https://raw.githubusercontent.com/ProjectOpenSea/operator-filter-registry/main/src/IOperatorFilterRegistry.sol";
+
+
+// import "ERC721A/contracts/ERC721A.sol";
+
+// import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
+// import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+// import "openzeppelin-contracts/contracts/access/Ownable.sol";
+// import "openzeppelin-contracts/contracts/access/AccessControl.sol";
+// import "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
+// import "openzeppelin-contracts/contracts/utils/Pausable.sol";
+// import "openzeppelin-contracts/contracts/utils/Strings.sol";
+// import "openzeppelin-contracts/contracts/utils/Address.sol";
+
+// import "operator-filter-registry/src/DefaultOperatorFilterer.sol";
+// import "operator-filter-registry/src/IOperatorFilterRegistry.sol";
+
+
+
+
+contract NFTCollection is
+    ERC721A,
+    Ownable,
+    AccessControl,
+    ReentrancyGuard,
+    Pausable,
+    DefaultOperatorFilterer
+{
     using Strings for uint256;
     using Address for address;
+    using SafeERC20 for IERC20;
 
     // ----- CONSTANTS -----
     uint256 public constant MAX_SUPPLY = 10000;
+
+    // ----- PAYMENT TOKEN (USDT) + RECEIVER -----
+    IERC20 public paymentToken;          // USDT token contract (set in constructor or via setPaymentToken)
+    address public receiverContract;     // address where payments are forwarded
 
     // ----- METADATA -----
     string private baseURI;
@@ -43,22 +76,23 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
 
     // ----- PRICING / PHASES -----
     struct Phase {
-        uint256 priceWei; // price per token in wei
-        uint256 cap;      // how many tokens belong to this phase (cumulative or dedicated? here we treat as phase-specific cap)
+        uint256 price; // price per token in payment token smallest unit (e.g., USDT 6 decimals)
+        uint256 cap;   // how many tokens can be minted under this phase
+        uint256 minted; // how many minted in this phase
         bool exists;
     }
     mapping(uint256 => Phase) public phases; // phaseId -> Phase
-    uint256 public activePhaseId; // 0 means no phase set (owner can always set global price via setMintPriceWei)
-    uint256 public globalMintPriceWei; // fallback price if no active phase
+    uint256 public activePhaseId; // 0 = no active phase
+    uint256 public globalPrice; // fallback price per token (in payment token smallest unit)
 
     // ----- DISCOUNT EVENT (single active event) -----
     struct DiscountEvent {
         bool active;
         uint256 startTime;
         uint256 endTime;
-        uint256 discountBps; // e.g. 2000 => 20%
-        uint256 cap;         // total discounted tokens available in this event
-        uint256 minted;      // how many minted under this event
+        uint256 discountBps; // basis points, 2000 = 20%
+        uint256 cap;         // how many tokens discounted in this event
+        uint256 minted;      // how many minted under the discount
     }
     DiscountEvent public discountEvent;
 
@@ -66,8 +100,8 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
     bytes32 public constant MANAGER_ROLE = keccak256("MANAGER_ROLE");
 
     // ----- EVENTS -----
-    event PriceChanged(uint256 newPriceWei);
-    event PhaseSet(uint256 phaseId, uint256 priceWei, uint256 cap);
+    event PriceChanged(uint256 newPrice);
+    event PhaseSet(uint256 phaseId, uint256 price, uint256 cap);
     event ActivePhaseChanged(uint256 phaseId);
     event BaseURIChanged(string newBaseURI);
     event UnrevealedURIChanged(string newURI);
@@ -76,76 +110,101 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
     event DiscountEventEnded(uint256 mintedDuringEvent, uint256 cap);
     event Minted(address indexed minter, uint256[] tokenIds, uint256 externalId);
     event OwnerMinted(address indexed owner, uint256 quantity);
-    event Withdraw(address indexed to, uint256 amount);
+    event ReceiverContractChanged(address indexed prevReceiver, address indexed newReceiver);
+    event PaymentTokenChanged(address indexed prevToken, address indexed newToken);
+    event WithdrawERC20(address indexed to, uint256 amount);
 
-    // // ----- CONSTRUCTOR -----
-    // constructor(
-    //     string memory _name,
-    //     string memory _symbol,
-    //     string memory _unrevealedURI,
-    //     uint256 _initialPriceWei
-    // ) ERC721A(_name, _symbol) DefaultOperatorFilterer() {
-    //     unrevealedURI = _unrevealedURI;
-    //     globalMintPriceWei = _initialPriceWei;
-
-    //     // AccessControl setup: deployer is admin + manager
-    //     _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
-    //     _grantRole(MANAGER_ROLE, msg.sender);
-    // }
-
+    /**
+     * @param _name token name
+     * @param _symbol token symbol
+     * @param _unrevealedURI URI returned for all tokens before reveal (e.g., ipfs://hidden.json)
+     * @param _initialPrice initial global price per token (in payment token smallest unit)
+     * @param _usdtAddress payment token address (USDT on chain or mock for tests)
+     * @param _receiverContract address that will receive the payments directly
+     */
     constructor(
         string memory _name,
         string memory _symbol,
         string memory _unrevealedURI,
-        uint256 _initialPriceWei,
-        address __owner
-    ) 
-        ERC721A(_name, _symbol) 
-        DefaultOperatorFilterer() 
-        AccessControl() 
-        Ownable(__owner)
+        uint256 _initialPrice,
+        address _usdtAddress,
+        address _receiverContract
+    )
+        ERC721A(_name, _symbol)
+        DefaultOperatorFilterer() // Pass the required arguments here if any
+        AccessControl()
+        // Ownable msg.sender by default
     {
         unrevealedURI = _unrevealedURI;
-        globalMintPriceWei = _initialPriceWei;
+        globalPrice = _initialPrice;
 
-        // AccessControl setup
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
         _grantRole(MANAGER_ROLE, msg.sender);
+
+        require(_usdtAddress != address(0), "payment token zero");
+        paymentToken = IERC20(_usdtAddress);
+
+        require(_receiverContract != address(0), "receiver zero");
+        receiverContract = _receiverContract;
     }
 
-
-    // ----- OVERRIDES -----
+    // ----- INTERFACES & OVERRIDES -----
     function supportsInterface(bytes4 interfaceId) public view override(ERC721A, AccessControl) returns (bool) {
         return super.supportsInterface(interfaceId);
     }
 
-    // ----- OVERRIDES -----
+    // token ids start at 0
     function _startTokenId() internal pure override returns (uint256) {
-        return 0; // token ids start at 0 as requested
+        return 0;
     }
 
-    // Operator Filter overrides: ensure marketplace/operator filtering
-    function setApprovalForAll(address operator, bool approved) public override(ERC721A) onlyAllowedOperatorApproval(operator) {
+    // Operator filter overrides: ensure marketplace/operator filtering
+    function setApprovalForAll(address operator, bool approved)
+        public
+        override(ERC721A)
+        onlyAllowedOperatorApproval(operator)
+    {
         super.setApprovalForAll(operator, approved);
     }
 
-    function approve(address operator, uint256 tokenId) public payable override(ERC721A) onlyAllowedOperatorApproval(operator) {
+    function approve(address operator, uint256 tokenId)
+        public
+        payable
+        virtual
+        override(ERC721A)
+        onlyAllowedOperatorApproval(operator)
+    {
         super.approve(operator, tokenId);
     }
 
-    function transferFrom(address from, address to, uint256 tokenId) public payable override(ERC721A) onlyAllowedOperator(from) {
+    function transferFrom(address from, address to, uint256 tokenId)
+        public
+        override(ERC721A)
+        payable
+        onlyAllowedOperator(from)
+    {
         super.transferFrom(from, to, tokenId);
     }
 
-    function safeTransferFrom(address from, address to, uint256 tokenId) public payable override(ERC721A) onlyAllowedOperator(from) {
+    function safeTransferFrom(address from, address to, uint256 tokenId)
+        public
+        override(ERC721A)
+        payable
+        onlyAllowedOperator(from)
+    {
         super.safeTransferFrom(from, to, tokenId);
     }
 
-    function safeTransferFrom(address from, address to, uint256 tokenId, bytes memory data) public payable override(ERC721A) onlyAllowedOperator(from) {
+    function safeTransferFrom(address from, address to, uint256 tokenId, bytes memory data)
+        public
+        override(ERC721A)
+        payable
+        onlyAllowedOperator(from)
+    {
         super.safeTransferFrom(from, to, tokenId, data);
     }
 
-    // ----- ACCESS CONTROL HELPERS -----
+    // ----- MODIFIERS -----
     modifier onlyManagerOrOwner() {
         require(owner() == _msgSender() || hasRole(MANAGER_ROLE, _msgSender()), "Not owner/manager");
         _;
@@ -175,11 +234,11 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
         return string(abi.encodePacked(baseURI, _toString(tokenId), ".json"));
     }
 
-    // ----- PHASES (phased pricing) -----
-    function setPhase(uint256 phaseId, uint256 priceWei, uint256 cap) external onlyManagerOrOwner {
+    // ----- PHASES / PRICING -----
+    function setPhase(uint256 phaseId, uint256 price, uint256 cap) external onlyManagerOrOwner {
         require(cap > 0, "cap>0");
-        phases[phaseId] = Phase({priceWei: priceWei, cap: cap, exists: true});
-        emit PhaseSet(phaseId, priceWei, cap);
+        phases[phaseId] = Phase({price: price, cap: cap, minted: 0, exists: true});
+        emit PhaseSet(phaseId, price, cap);
     }
 
     function setActivePhase(uint256 phaseId) external onlyManagerOrOwner {
@@ -193,22 +252,19 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
         emit ActivePhaseChanged(0);
     }
 
-    function setMintPriceWei(uint256 priceWei) external onlyManagerOrOwner {
-        globalMintPriceWei = priceWei;
-        emit PriceChanged(priceWei);
+    function setGlobalPrice(uint256 price) external onlyManagerOrOwner {
+        globalPrice = price;
+        emit PriceChanged(price);
     }
 
-    // helper to get current price per token in wei (considers active phase)
     function _currentUnitPrice() internal view returns (uint256) {
         if (activePhaseId != 0 && phases[activePhaseId].exists) {
-            return phases[activePhaseId].priceWei;
+            return phases[activePhaseId].price;
         }
-        return globalMintPriceWei;
+        return globalPrice;
     }
 
-    // ----- DISCOUNT EVENT MANAGEMENT -----
-    /// Create a discount event (overwrites any existing). Only one active event allowed.
-    /// discountBps: use 2000 for 20% (as requested default usage)
+    // ----- DISCOUNT EVENT -----
     function createDiscountEvent(
         uint256 startTime,
         uint256 endTime,
@@ -218,14 +274,7 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
         require(startTime < endTime, "start>=end");
         require(discountBps > 0 && discountBps < 10000, "invalid discount");
         require(cap > 0, "cap>0");
-        discountEvent = DiscountEvent({
-            active: true,
-            startTime: startTime,
-            endTime: endTime,
-            discountBps: discountBps,
-            cap: cap,
-            minted: 0
-        });
+        discountEvent = DiscountEvent({active: true, startTime: startTime, endTime: endTime, discountBps: discountBps, cap: cap, minted: 0});
         emit DiscountEventCreated(startTime, endTime, discountBps, cap);
     }
 
@@ -235,52 +284,40 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
         emit DiscountEventEnded(discountEvent.minted, discountEvent.cap);
     }
 
-    /// Owner can mint leftover discounted tokens for free after event ended.
+    // owner can mint leftover discounted tokens for free after event ended
     function ownerMintLeftoverDiscounted() external onlyOwner nonReentrant whenNotPaused {
         require(!discountEvent.active, "event active");
-        uint256 leftover = 0;
-        if (discountEvent.cap > discountEvent.minted) {
-            leftover = discountEvent.cap - discountEvent.minted;
-        }
+        uint256 leftover = discountEvent.cap > discountEvent.minted ? discountEvent.cap - discountEvent.minted : 0;
         require(leftover > 0, "no leftover");
         require(totalSupply() + leftover <= MAX_SUPPLY, "exceeds max supply");
 
-        // Checks done; Effects next
-        // We will mint `leftover` to owner.
-        // Build tokenIds array for event emit
         uint256 startId = _nextTokenId();
         uint256[] memory mintedIds = new uint256[](leftover);
-        for (uint256 i = 0; i < leftover; i++) {
-            mintedIds[i] = startId + i;
-        }
+        for (uint256 i = 0; i < leftover; i++) mintedIds[i] = startId + i;
 
-        // Interaction (state changes): batch mint
         _mint(msg.sender, leftover);
 
         emit OwnerMinted(msg.sender, leftover);
         emit DiscountEventEnded(discountEvent.minted, discountEvent.cap);
     }
 
-    // ----- MINTING -----
+    // ----- MINTING (USDT payment forwarded to receiverContract) -----
     /**
-     * public mint
-     * - count: number of tokens to mint
-     * - externalId: arbitrary external id passed through to Minted event
+     * mint(count, externalId)
+     * - collects payment in paymentToken (USDT) using safeTransferFrom from the buyer
+     * - forwards payment directly to receiverContract
+     * - pricing: active phase price or global price; discount event may reduce price for some units up to cap
+     * - enforces phase cap if active (phases[phaseId].cap)
+     * - emits Minted(minter, tokenIds[], externalId)
      *
-     * Pricing logic:
-     *  - If discount event is active AND within time window AND discountEvent.minted < discountEvent.cap:
-     *      -> up to the remaining discounted cap, tokens are sold at discounted price
-     *      -> the rest (if count > discountedRemaining) are sold at current unit price
-     *  - Else: all tokens at current unit price
-     *
-     * This function uses Checks-Effects-Interactions and is nonReentrant.
+     * Flow: Checks -> Effects (update counters) -> Interaction (token transfer) -> Mint
      */
-    function mint(uint256 count, uint256 externalId) external payable nonReentrant whenNotPaused {
+    function mint(uint256 count, uint256 externalId) external nonReentrant whenNotPaused {
         require(count > 0, "count>0");
         require(totalSupply() + count <= MAX_SUPPLY, "exceeds max supply");
+        require(receiverContract != address(0), "receiver not set");
 
         uint256 unitPrice = _currentUnitPrice();
-
         uint256 totalCost = 0;
         uint256 discountedToApply = 0;
 
@@ -291,63 +328,56 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
                 uint256 remainingDiscount = discountEvent.cap - discountEvent.minted;
                 discountedToApply = remainingDiscount < count ? remainingDiscount : count;
 
-                // discounted price = unitPrice * (10000 - discountBps) / 10000
                 uint256 discountedUnitPrice = (unitPrice * (10000 - discountEvent.discountBps)) / 10000;
                 totalCost = discountedToApply * discountedUnitPrice;
 
-                // remaining tokens (if any)
                 uint256 remainder = count - discountedToApply;
                 totalCost += remainder * unitPrice;
             } else {
-                // event not in time window (or no cap left)
                 discountedToApply = 0;
                 totalCost = count * unitPrice;
             }
         } else {
-            // no active discount
             totalCost = count * unitPrice;
         }
 
-        // Checks-Effects
-        require(msg.value >= totalCost, "insufficient funds");
+        // Enforce active phase cap if any
+        if (activePhaseId != 0 && phases[activePhaseId].exists) {
+            uint256 capRemaining = phases[activePhaseId].cap - phases[activePhaseId].minted;
+            require(capRemaining >= count, "phase cap exceeded");
+        }
 
-        // update discountEvent minted counter (effect)
+        // --- EFFECTS ---
         if (discountedToApply > 0 && discountEvent.active) {
             discountEvent.minted += discountedToApply;
-            // if cap reached, we keep event active until owner ends it manually or until endTime; but minted prevents further discounted mints
+        }
+        if (activePhaseId != 0 && phases[activePhaseId].exists) {
+            phases[activePhaseId].minted += count;
         }
 
-        // Effects done — now interactions (state changes with external calls are none here, but minting and transfers occur)
-        // Prepare token IDs to emit
-        uint256 startId = _nextTokenId(); // ERC721A internal helper
+        // prepare token IDs for event emit
+        uint256 startId = _nextTokenId();
         uint256[] memory mintedIds = new uint256[](count);
-        for (uint256 i = 0; i < count; i++) {
-            mintedIds[i] = startId + i;
-        }
+        for (uint256 i = 0; i < count; i++) mintedIds[i] = startId + i;
 
-        // Batch mint via ERC721A
+        // --- INTERACTIONS: transfer USDT from buyer straight to receiverContract ---
+        // Buyer must approve this contract to spend `totalCost` USDT beforehand.
+        paymentToken.safeTransferFrom(msg.sender, receiverContract, totalCost);
+
+        // mint tokens to buyer
         _mint(msg.sender, count);
-
-        // refund excess ETH if any (interaction with msg.sender)
-        if (msg.value > totalCost) {
-            Address.sendValue(payable(msg.sender), msg.value - totalCost);
-        }
 
         emit Minted(msg.sender, mintedIds, externalId);
     }
 
     // ----- OWNER MINT (always available) -----
-    /// Owner mint arbitrary quantity (no payment required), as long as MAX_SUPPLY respected
     function ownerMint(uint256 count) external onlyOwner whenNotPaused nonReentrant {
         require(count > 0, "count>0");
         require(totalSupply() + count <= MAX_SUPPLY, "exceeds max supply");
 
-        // prepare emit data
         uint256 startId = _nextTokenId();
         uint256[] memory mintedIds = new uint256[](count);
-        for (uint256 i = 0; i < count; i++) {
-            mintedIds[i] = startId + i;
-        }
+        for (uint256 i = 0; i < count; i++) mintedIds[i] = startId + i;
 
         _mint(msg.sender, count);
 
@@ -364,22 +394,37 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
         _unpause();
     }
 
-    // ----- WITHDRAWALS -----
-    function withdraw(address payable to) external onlyOwner nonReentrant {
-        uint256 bal = address(this).balance;
-        require(bal > 0, "no balance");
-        (bool ok, ) = to.call{value: bal}("");
-        require(ok, "withdraw failed");
-        emit Withdraw(to, bal);
+    // ----- RECEIVER / PAYMENT TOKEN ADMIN -----
+    /// change the receiver contract where payments are forwarded
+    function setReceiverContract(address _receiver) external onlyOwner {
+        require(_receiver != address(0), "zero");
+        address prev = receiverContract;
+        receiverContract = _receiver;
+        emit ReceiverContractChanged(prev, _receiver);
+    }
+
+    /// change the payment ERC20 token (e.g., replace USDT)
+    function setPaymentToken(address _token) external onlyOwner {
+        require(_token != address(0), "zero");
+        address prev = address(paymentToken);
+        paymentToken = IERC20(_token);
+        emit PaymentTokenChanged(prev, _token);
+    }
+
+    // emergency withdraw: transfer any ERC20 balance (of paymentToken) held by this contract to owner
+    function withdrawERC20(uint256 amount) external onlyOwner nonReentrant {
+        uint256 bal = paymentToken.balanceOf(address(this));
+        require(bal >= amount && amount > 0, "invalid amount");
+        SafeERC20.safeTransfer(IERC20(paymentToken), owner(), amount);
+        emit WithdrawERC20(owner(), amount);
     }
 
     // ----- UTIL -----
-    // Expose next token id (view) for off-chain convenience
     function nextTokenId() external view returns (uint256) {
         return _nextTokenId();
     }
 
-    // Allow manager to grant manager role
+    // Allow manager role management by owner
     function grantManager(address account) external onlyOwner {
         grantRole(MANAGER_ROLE, account);
     }
@@ -388,7 +433,7 @@ contract NFTCollection is ERC721A, Ownable, AccessControl, ReentrancyGuard, Paus
         revokeRole(MANAGER_ROLE, account);
     }
 
-    // fallback / receive guard
+    // receive / fallback - contract shouldn't be used for ETH, but allow fallback to accept ETH if someone sends
     receive() external payable {}
     fallback() external payable {}
 }
