@@ -1,4 +1,10 @@
 {
+  "lib/ERC721A": {
+    "tag": {
+      "name": "v4.3.0",
+      "rev": "6f8a82a7b2833ad8b2fc7b54349281143a731fdd"
+    }
+  },
   "lib/forge-std": {
     "tag": {
       "name": "v1.11.0",
@@ -9,6 +15,12 @@
     "tag": {
       "name": "v5.5.0",
       "rev": "fcbae5394ae8ad52d8e580a3477db99814b9d565"
+    }
+  },
+  "lib/operator-filter-registry": {
+    "tag": {
+      "name": "v1.4.2",
+      "rev": "f542d9de7593024c6d37c1c875c211c1974a4751"
     }
   },
   "lib/solmate": {
