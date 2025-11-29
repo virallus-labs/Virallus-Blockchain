@@ -2,45 +2,27 @@
 pragma solidity ^0.8.19;
 
 /*
-  NFTCollection – Dev/Test Version (with key error messages)
-  - Single contract:
-    * ERC721A + ERC2981
-    * USDT payments
-    * Global price + phases
-    * Single discount event
-    * ownerMint (free)
-    * reveal / metadata
-    * Pausable, ReentrancyGuard
-  - Only critical requires have short English messages.
+  SaleLogicDev – Minimal test contract for sale logic
+  - No ERC721A, no ERC2981, no ERC20 transfers
+  - Mirrors the sale logic of production contract:
+    * MAX_SUPPLY check
+    * totalSupply simulation
+    * globalPrice + phases (price + cap + minted)
+    * single DiscountEvent (time window + cap + bps)
+    * mint() discount math and caps
+    * ownerMintLeftoverDiscounted()
+  - Use this on testnet to understand revert reasons and state behavior.
 */
 
-import "https://raw.githubusercontent.com/chiru-labs/ERC721A/main/contracts/ERC721A.sol";
-
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/IERC20.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/utils/SafeERC20.sol";
 import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/access/Ownable.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/ReentrancyGuard.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/Pausable.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/common/ERC2981.sol";
 
-contract NFTCollectionDev is
-    ERC721A,
-    ERC2981,
-    Ownable,
-    ReentrancyGuard,
-    Pausable
-{
-    using SafeERC20 for IERC20;
-
+contract SaleLogicDev is Ownable {
     uint256 public constant MAX_SUPPLY = 10000;
 
-    IERC20 public paymentToken;
-    address public receiverContract;
+    // Simulated total supply (no real NFTs)
+    uint256 public totalSupplySim;
 
-    string private baseURI;
-    string private unrevealedURI;
-    bool public revealed;
-
+    // -------- PHASES --------
     struct Phase {
         uint256 price;
         uint256 cap;
@@ -52,12 +34,13 @@ contract NFTCollectionDev is
     uint256 public activePhaseId;
     uint256 public globalPrice;
 
+    // -------- DISCOUNT EVENT --------
     struct DiscountEvent {
         bool exists;
         bool active;
         uint256 startTime;
         uint256 endTime;
-        uint256 discountBps;   // 20% = 2000, 50% = 5000
+        uint256 discountBps; // 20% = 2000, 50% = 5000
         uint256 cap;
         uint256 minted;
         bool leftoverMinted;
@@ -65,117 +48,54 @@ contract NFTCollectionDev is
 
     DiscountEvent public discountEvent;
 
-    event PriceChanged(uint256 newPrice);
+    // -------- EVENTS --------
+    event GlobalPriceSet(uint256 price);
     event PhaseSet(uint256 phaseId, uint256 price, uint256 cap);
     event ActivePhaseChanged(uint256 phaseId);
-    event BaseURIChanged(string newBaseURI);
-    event UnrevealedURIChanged(string newURI);
-    event Revealed();
-    event DiscountEventCreated(uint256 startTime, uint256 endTime, uint256 discountBps, uint256 cap);
+    event DiscountEventCreated(
+        uint256 startTime,
+        uint256 endTime,
+        uint256 discountBps,
+        uint256 cap
+    );
     event DiscountEventEnded(uint256 mintedDuringEvent, uint256 cap);
     event DiscountLeftoverMinted(uint256 leftover);
-    event Minted(address indexed minter, uint256[] tokenIds, uint256 externalId);
-    event OwnerMinted(address indexed owner, uint256 quantity);
-    event ReceiverContractChanged(address indexed prevReceiver, address indexed newReceiver);
-    event PaymentTokenChanged(address indexed prevToken, address indexed newToken);
-    event WithdrawERC20(address indexed to, uint256 amount);
-    event DefaultRoyaltySet(address indexed receiver, uint96 feeNumerator);
-    event DefaultRoyaltyDeleted();
+    event MintSimulated(address indexed buyer, uint256 quantity, uint256 totalCost, uint256 externalId);
 
-    constructor(
-        string memory _name,
-        string memory _symbol,
-        string memory _unrevealedURI,
-        uint256 _initialPrice,
-        address _usdtAddress,
-        address _receiverContract,
-        address _royaltyReceiver,
-        uint96 _royaltyBps
-    ) ERC721A(_name, _symbol) {
-        unrevealedURI = _unrevealedURI;
-        globalPrice = _initialPrice;
-
-        require(_usdtAddress != address(0), "payment token zero");
-        paymentToken = IERC20(_usdtAddress);
-
-        require(_receiverContract != address(0), "receiver zero");
-        receiverContract = _receiverContract;
-
-        if (_royaltyReceiver != address(0) && _royaltyBps <= _feeDenominator()) {
-            _setDefaultRoyalty(_royaltyReceiver, _royaltyBps);
-            emit DefaultRoyaltySet(_royaltyReceiver, _royaltyBps);
-        }
+    constructor(uint256 _initialGlobalPrice) {
+        require(_initialGlobalPrice > 0, "price=0");
+        globalPrice = _initialGlobalPrice;
+        emit GlobalPriceSet(_initialGlobalPrice);
     }
 
-    // --------- INTERFACES & BASICS ---------
+    // -------- PRICING / PHASES --------
 
-    function supportsInterface(bytes4 interfaceId)
-        public
-        view
-        override(ERC721A, ERC2981)
-        returns (bool)
-    {
-        return super.supportsInterface(interfaceId);
+    function setGlobalPrice(uint256 price) external onlyOwner {
+        require(price > 0, "price=0");
+        globalPrice = price;
+        emit GlobalPriceSet(price);
     }
 
-    function _startTokenId() internal pure override returns (uint256) {
-        return 0;
-    }
-
-    modifier onlyManagerOrOwner() {
-        require(owner() == _msgSender(), "not owner");
-        _;
-    }
-
-    // --------- METADATA / REVEAL ---------
-
-    function setBaseURI(string calldata _baseURI) external onlyManagerOrOwner {
-        baseURI = _baseURI;
-        emit BaseURIChanged(_baseURI);
-    }
-
-    function setUnrevealedURI(string calldata _uri) external onlyManagerOrOwner {
-        unrevealedURI = _uri;
-        emit UnrevealedURIChanged(_uri);
-    }
-
-    function reveal() external onlyManagerOrOwner {
-        require(!revealed, "already revealed");
-        revealed = true;
-        emit Revealed();
-    }
-
-    function tokenURI(uint256 tokenId) public view override returns (string memory) {
-        if (!_exists(tokenId)) revert URIQueryForNonexistentToken();
-        if (!revealed) {
-            return unrevealedURI;
-        }
-        return string(abi.encodePacked(baseURI, _toString(tokenId), ".json"));
-    }
-
-    // --------- PHASES / PRICING ---------
-
-    function setPhase(uint256 phaseId, uint256 price, uint256 cap) external onlyManagerOrOwner {
-        require(cap > 0, "cap>0");
-        phases[phaseId] = Phase(price, cap, 0, true);
+    function setPhase(uint256 phaseId, uint256 price, uint256 cap) external onlyOwner {
+        require(cap > 0, "cap=0");
+        phases[phaseId] = Phase({
+            price: price,
+            cap: cap,
+            minted: 0,
+            exists: true
+        });
         emit PhaseSet(phaseId, price, cap);
     }
 
-    function setActivePhase(uint256 phaseId) external onlyManagerOrOwner {
-        require(phases[phaseId].exists, "phase missing");
+    function setActivePhase(uint256 phaseId) external onlyOwner {
+        require(phases[phaseId].exists, "phase!");
         activePhaseId = phaseId;
         emit ActivePhaseChanged(phaseId);
     }
 
-    function clearActivePhase() external onlyManagerOrOwner {
+    function clearActivePhase() external onlyOwner {
         activePhaseId = 0;
         emit ActivePhaseChanged(0);
-    }
-
-    function setGlobalPrice(uint256 price) external onlyManagerOrOwner {
-        require(price > 0, "price zero");
-        globalPrice = price;
-        emit PriceChanged(price);
     }
 
     function _currentUnitPrice() internal view returns (uint256) {
@@ -185,41 +105,41 @@ contract NFTCollectionDev is
         return globalPrice;
     }
 
-    // --------- DISCOUNT EVENT ---------
+    // -------- DISCOUNT EVENT --------
 
     function createDiscountEvent(
         uint256 startTime,
         uint256 endTime,
         uint256 discountBps,
         uint256 cap
-    ) external onlyManagerOrOwner whenNotPaused {
-        require(startTime < endTime, "invalid time");
-        require(discountBps > 0 && discountBps < _feeDenominator(), "invalid bps");
-        require(cap > 0, "cap>0");
-        require(totalSupply() + cap <= MAX_SUPPLY, "cap>remaining");
+    ) external onlyOwner {
+        require(startTime < endTime, "time");
+        require(discountBps > 0 && discountBps < 10000, "bps");
+        require(cap > 0, "cap=0");
+        require(totalSupplySim + cap <= MAX_SUPPLY, "cap>max");
 
         if (discountEvent.exists) {
             require(
                 !discountEvent.active || block.timestamp > discountEvent.endTime,
-                "prev not finished"
+                "prev active"
             );
         }
 
-        discountEvent = DiscountEvent(
-            true,
-            true,
-            startTime,
-            endTime,
-            discountBps,
-            cap,
-            0,
-            false
-        );
+        discountEvent = DiscountEvent({
+            exists: true,
+            active: true,
+            startTime: startTime,
+            endTime: endTime,
+            discountBps: discountBps,
+            cap: cap,
+            minted: 0,
+            leftoverMinted: false
+        });
 
         emit DiscountEventCreated(startTime, endTime, discountBps, cap);
     }
 
-    function endDiscountEvent() external onlyManagerOrOwner {
+    function endDiscountEvent() external onlyOwner {
         require(discountEvent.exists, "no event");
         require(discountEvent.active, "not active");
         require(block.timestamp > discountEvent.endTime, "not ended");
@@ -228,24 +148,18 @@ contract NFTCollectionDev is
         emit DiscountEventEnded(discountEvent.minted, discountEvent.cap);
     }
 
-    function ownerMintLeftoverDiscounted() external onlyOwner nonReentrant whenNotPaused {
+    /// @notice simulate owner minting leftover discount allocation
+    function ownerMintLeftoverDiscounted() external onlyOwner {
         require(discountEvent.exists, "no event");
         require(block.timestamp > discountEvent.endTime, "not ended");
-        require(!discountEvent.leftoverMinted, "leftover minted");
+        require(!discountEvent.leftoverMinted, "leftover done");
 
         uint256 leftover;
         if (discountEvent.cap > discountEvent.minted) {
             leftover = discountEvent.cap - discountEvent.minted;
         }
         require(leftover > 0, "no leftover");
-        require(totalSupply() + leftover <= MAX_SUPPLY, "exceeds max");
-
-        uint256 startId = _nextTokenId();
-        uint256[] memory mintedIds = new uint256[](leftover);
-        for (uint256 i; i < leftover; ) {
-            mintedIds[i] = startId + i;
-            unchecked { ++i; }
-        }
+        require(totalSupplySim + leftover <= MAX_SUPPLY, "exceeds max");
 
         discountEvent.leftoverMinted = true;
         discountEvent.minted = discountEvent.cap;
@@ -255,25 +169,23 @@ contract NFTCollectionDev is
             emit DiscountEventEnded(discountEvent.minted, discountEvent.cap);
         }
 
-        _mint(msg.sender, leftover);
+        totalSupplySim += leftover;
 
-        emit OwnerMinted(msg.sender, leftover);
         emit DiscountLeftoverMinted(leftover);
-        emit Minted(msg.sender, mintedIds, 0);
+        emit MintSimulated(owner(), leftover, 0, 0);
     }
 
-    // --------- MINT (USDT PAYMENT) ---------
+    // -------- MINT SIMULATION (no tokens, just logic) --------
 
-    function mint(uint256 count, uint256 externalId) external nonReentrant whenNotPaused {
-        require(count > 0, "count>0");
-        require(totalSupply() + count <= MAX_SUPPLY, "exceeds max");
-        require(receiverContract != address(0), "receiver not set");
+    function mint(uint256 count, uint256 externalId) external {
+        require(count > 0, "count=0");
+        require(totalSupplySim + count <= MAX_SUPPLY, "exceeds max");
 
         uint256 unitPrice = _currentUnitPrice();
-        require(unitPrice > 0, "unitPrice zero");
+        require(unitPrice > 0, "unitPrice=0");
 
-        uint256 totalCost;
-        uint256 discountedToApply;
+        uint256 totalCost = 0;
+        uint256 discountedToApply = 0;
 
         if (
             discountEvent.exists &&
@@ -302,6 +214,7 @@ contract NFTCollectionDev is
             require(capRemaining >= count, "phase cap");
         }
 
+        // effects
         if (discountedToApply > 0 && discountEvent.active) {
             discountEvent.minted += discountedToApply;
         }
@@ -309,85 +222,8 @@ contract NFTCollectionDev is
             phases[activePhaseId].minted += count;
         }
 
-        uint256 startId = _nextTokenId();
-        uint256[] memory mintedIds = new uint256[](count);
-        for (uint256 i; i < count; ) {
-            mintedIds[i] = startId + i;
-            unchecked { ++i; }
-        }
+        totalSupplySim += count;
 
-        require(totalCost > 0, "cost zero");
-        paymentToken.safeTransferFrom(msg.sender, receiverContract, totalCost);
-
-        _mint(msg.sender, count);
-
-        emit Minted(msg.sender, mintedIds, externalId);
-    }
-
-    // --------- OWNER MINT (FREE) ---------
-
-    function ownerMint(uint256 count) external onlyOwner whenNotPaused nonReentrant {
-        require(count > 0, "count>0");
-        require(totalSupply() + count <= MAX_SUPPLY, "exceeds max");
-
-        uint256 startId = _nextTokenId();
-        uint256[] memory mintedIds = new uint256[](count);
-        for (uint256 i; i < count; ) {
-            mintedIds[i] = startId + i;
-            unchecked { ++i; }
-        }
-
-        _mint(msg.sender, count);
-
-        emit OwnerMinted(msg.sender, count);
-        emit Minted(msg.sender, mintedIds, 0);
-    }
-
-    // --------- PAUSE ---------
-
-    function pause() external onlyManagerOrOwner {
-        _pause();
-    }
-
-    function unpause() external onlyManagerOrOwner {
-        _unpause();
-    }
-
-    // --------- RECEIVER / PAYMENT TOKEN ADMIN ---------
-
-    function setReceiverContract(address _receiver) external onlyOwner {
-        require(_receiver != address(0), "receiver zero");
-        address prev = receiverContract;
-        receiverContract = _receiver;
-        emit ReceiverContractChanged(prev, _receiver);
-    }
-
-    function setPaymentToken(address _token) external onlyOwner {
-        require(_token != address(0), "token zero");
-        address prev = address(paymentToken);
-        paymentToken = IERC20(_token);
-        emit PaymentTokenChanged(prev, _token);
-    }
-
-    function withdrawERC20(uint256 amount) external onlyOwner nonReentrant {
-        uint256 bal = paymentToken.balanceOf(address(this));
-        require(amount > 0, "amount zero");
-        require(amount <= bal, "amount>balance");
-        paymentToken.safeTransfer(owner(), amount);
-        emit WithdrawERC20(owner(), amount);
-    }
-
-    // --------- ROYALTY ---------
-
-    function setDefaultRoyalty(address receiver, uint96 feeNumerator) external onlyOwner {
-        require(receiver != address(0), "royalty receiver zero");
-        require(feeNumerator <= _feeDenominator(), "royalty too high");
-        _setDefaultRoyalty(receiver, feeNumerator);
-        emit DefaultRoyaltySet(receiver, feeNumerator);
-    }
-
-    function deleteDefaultRoyalty() external onlyOwner {
-        _deleteDefaultRoyalty();
-        emit DefaultRoyaltyDeleted();
+        emit MintSimulated(msg.sender, count, totalCost, externalId);
     }
 }
