@@ -15,16 +15,25 @@ pragma solidity ^0.8.19;
   - token ids start at 0
 */
 
-import "https://raw.githubusercontent.com/chiru-labs/ERC721A/main/contracts/ERC721A.sol";
+// import "https://raw.githubusercontent.com/chiru-labs/ERC721A/main/contracts/ERC721A.sol";
 
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/IERC20.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/utils/SafeERC20.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/access/Ownable.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/ReentrancyGuard.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/Pausable.sol";
-import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/common/ERC2981.sol";
+// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/IERC20.sol";
+// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/utils/SafeERC20.sol";
+// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/access/Ownable.sol";
+// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/ReentrancyGuard.sol";
+// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/Pausable.sol";
+// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/common/ERC2981.sol";
 
-contract Virallus is
+import "ERC721A/ERC721A.sol";
+
+import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
+import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import "openzeppelin-contracts/contracts/access/Ownable.sol";
+import "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
+import "openzeppelin-contracts/contracts/utils/Pausable.sol";
+import "openzeppelin-contracts/contracts/token/common/ERC2981.sol";
+
+contract NFTCollection is
     ERC721A,
     ERC2981,
     Ownable,
@@ -83,7 +92,6 @@ contract Virallus is
     event WithdrawERC20(address indexed to, uint256 amount);
     event DefaultRoyaltySet(address indexed receiver, uint96 feeNumerator);
     event DefaultRoyaltyDeleted();
-
     constructor(
         string memory _name,
         string memory _symbol,
@@ -94,7 +102,10 @@ contract Virallus is
         address _receiverAddress,
         address _royaltyReceiver,
         uint96 _royaltyBps
-    ) ERC721A(_name, _symbol) {
+    )
+        ERC721A(_name, _symbol)
+        Ownable(msg.sender)
+    {
         unrevealedURI = _unrevealedURI;
         globalPrice = _initialPrice;
 
@@ -112,6 +123,7 @@ contract Virallus is
             emit DefaultRoyaltySet(_royaltyReceiver, _royaltyBps);
         }
     }
+
 
     function supportsInterface(bytes4 interfaceId)
         public
