@@ -506,8 +506,6 @@ abstract contract Ownable is Context {
     }
 }
 
-// File: PAX.sol
-
 contract ClaimToken is Ownable {
     /* ========== LIBs ========== */
 
@@ -515,12 +513,12 @@ contract ClaimToken is Ownable {
     using ECDSA for bytes32;
     address public signer;
 
-    constructor(address _owner, address pax) Ownable(_owner) {
-        PaxAddress = pax;
+    constructor(address _owner, address _token) Ownable(_owner) {
+        TokenAddress = _token;
     }
 
     /* ========== STATE VARIABLES ========== */
-    address public PaxAddress;
+    address public TokenAddress;
     mapping(uint256 => bool) public ids;
 
     /* ========== EVENTS ========== */
@@ -560,7 +558,7 @@ contract ClaimToken is Ownable {
     ) external {
         // verify inputs
         verifyClaimTokenSignature(
-            PaxAddress,
+            TokenAddress,
             msg.sender,
             id,
             amount,
@@ -568,7 +566,7 @@ contract ClaimToken is Ownable {
             signature
         );
 
-        IERC20 token = IERC20(PaxAddress);
+        IERC20 token = IERC20(TokenAddress);
 
         // ==================== vlaidation tx ==================== //
         require(amount > 0, "ClaimToken: amout must be greater than 0");
@@ -589,7 +587,7 @@ contract ClaimToken is Ownable {
         ids[id] = true;
 
         // emit event claim token
-        emit TokenClaimed(PaxAddress, msg.sender, id, amount);
+        emit TokenClaimed(TokenAddress, msg.sender, id, amount);
     }
 
     function setSigner(address _signer) external onlyOwner {

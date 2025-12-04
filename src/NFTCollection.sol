@@ -6,7 +6,7 @@ pragma solidity ^0.8.19;
   - ERC721A (chiru-labs)
   - ERC2981 (OpenZeppelin)
   - Ownable, Pausable, ReentrancyGuard
-  - USDT (ERC20) payment, forwarded to receiverContract
+  - USDT (ERC20) payment, forwarded to receiverContract + receiverAddress
   - Phased pricing (optional, per-phase cap)
   - Single DiscountEvent at a time
   - ownerMint always available
@@ -15,23 +15,14 @@ pragma solidity ^0.8.19;
   - token ids start at 0
 */
 
-// import "https://raw.githubusercontent.com/chiru-labs/ERC721A/main/contracts/ERC721A.sol";
+import {ERC721A} from "ERC721A/ERC721A.sol";
 
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/IERC20.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/utils/SafeERC20.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/access/Ownable.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/ReentrancyGuard.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/Pausable.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/common/ERC2981.sol";
-
-import "ERC721A/ERC721A.sol";
-
-import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
-import "openzeppelin-contracts/contracts/access/Ownable.sol";
-import "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
-import "openzeppelin-contracts/contracts/utils/Pausable.sol";
-import "openzeppelin-contracts/contracts/token/common/ERC2981.sol";
+import {IERC20} from "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {Ownable} from "openzeppelin-contracts/contracts/access/Ownable.sol";
+import {ReentrancyGuard} from "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
+import {Pausable} from "openzeppelin-contracts/contracts/utils/Pausable.sol";
+import {ERC2981} from "openzeppelin-contracts/contracts/token/common/ERC2981.sol";
 
 contract NFTCollection is
     ERC721A,
@@ -92,38 +83,40 @@ contract NFTCollection is
     event WithdrawERC20(address indexed to, uint256 amount);
     event DefaultRoyaltySet(address indexed receiver, uint96 feeNumerator);
     event DefaultRoyaltyDeleted();
+
     constructor(
-        string memory _name,
-        string memory _symbol,
-        string memory _unrevealedURI,
-        uint256 _initialPrice,
-        address _usdtAddress,
-        address _receiverContract,
-        address _receiverAddress,
-        address _royaltyReceiver,
-        uint96 _royaltyBps
+        string memory name_,
+        string memory symbol_,
+        string memory initialUnrevealedURI,
+        uint256 initialPrice,
+        address usdtAddress,
+        address receiverContract_,
+        address receiverAddress_,
+        address royaltyReceiver,
+        uint96 royaltyBps
     )
-        ERC721A(_name, _symbol)
+        ERC721A(name_, symbol_)
         Ownable(msg.sender)
     {
-        unrevealedURI = _unrevealedURI;
-        globalPrice = _initialPrice;
+        unrevealedURI = initialUnrevealedURI;
+        globalPrice = initialPrice;
 
-        require(_usdtAddress != address(0));
-        paymentToken = IERC20(_usdtAddress);
+        require(usdtAddress != address(0));
+        paymentToken = IERC20(usdtAddress);
 
-        require(_receiverContract != address(0));
-        receiverContract = _receiverContract;
+        require(receiverContract_ != address(0));
+        receiverContract = receiverContract_;
 
-        require(_receiverAddress != address(0));
-        receiverAddress = _receiverAddress;
+        require(receiverAddress_ != address(0));
+        receiverAddress = receiverAddress_;
 
-        if (_royaltyReceiver != address(0) && _royaltyBps <= _feeDenominator()) {
-            _setDefaultRoyalty(_royaltyReceiver, _royaltyBps);
-            emit DefaultRoyaltySet(_royaltyReceiver, _royaltyBps);
+        if (royaltyReceiver != address(0) && royaltyBps <= _feeDenominator()) {
+            _setDefaultRoyalty(royaltyReceiver, royaltyBps);
+            emit DefaultRoyaltySet(royaltyReceiver, royaltyBps);
         }
     }
 
+    // ------------ INTERFACES ------------
 
     function supportsInterface(bytes4 interfaceId)
         public
@@ -134,25 +127,32 @@ contract NFTCollection is
         return super.supportsInterface(interfaceId);
     }
 
+    // token ids start at 0
     function _startTokenId() internal pure override returns (uint256) {
         return 0;
     }
 
+    // ------------ ACCESS MODIFIER ------------
+
     modifier onlyManagerOrOwner() {
-        require(owner() == _msgSender());
+        _onlyManagerOrOwner();
         _;
+    }
+
+    function _onlyManagerOrOwner() internal view {
+        require(owner() == _msgSender());
     }
 
     // ------------ METADATA / REVEAL ------------
 
-    function setBaseURI(string calldata _baseURI) external onlyManagerOrOwner {
-        baseURI = _baseURI;
-        emit BaseURIChanged(_baseURI);
+    function setBaseURI(string calldata newBaseURI) external onlyManagerOrOwner {
+        baseURI = newBaseURI;
+        emit BaseURIChanged(newBaseURI);
     }
 
-    function setUnrevealedURI(string calldata _uri) external onlyManagerOrOwner {
-        unrevealedURI = _uri;
-        emit UnrevealedURIChanged(_uri);
+    function setUnrevealedURI(string calldata newURI) external onlyManagerOrOwner {
+        unrevealedURI = newURI;
+        emit UnrevealedURIChanged(newURI);
     }
 
     function reveal() external onlyManagerOrOwner {
@@ -173,7 +173,12 @@ contract NFTCollection is
 
     function setPhase(uint256 phaseId, uint256 price, uint256 cap) external onlyManagerOrOwner {
         require(cap > 0);
-        phases[phaseId] = Phase(price, cap, 0, true);
+        phases[phaseId] = Phase({
+            price: price,
+            cap: cap,
+            minted: 0,
+            exists: true
+        });
         emit PhaseSet(phaseId, price, cap);
     }
 
@@ -219,16 +224,16 @@ contract NFTCollection is
             );
         }
 
-        discountEvent = DiscountEvent(
-            true,
-            true,
-            startTime,
-            endTime,
-            discountBps,
-            cap,
-            0,
-            false
-        );
+        discountEvent = DiscountEvent({
+            exists: true,
+            active: true,
+            startTime: startTime,
+            endTime: endTime,
+            discountBps: discountBps,
+            cap: cap,
+            minted: 0,
+            leftoverMinted: false
+        });
 
         emit DiscountEventCreated(startTime, endTime, discountBps, cap);
     }
@@ -258,7 +263,9 @@ contract NFTCollection is
         uint256[] memory mintedIds = new uint256[](leftover);
         for (uint256 i; i < leftover; ) {
             mintedIds[i] = startId + i;
-            unchecked { ++i; }
+            unchecked {
+                ++i;
+            }
         }
 
         discountEvent.leftoverMinted = true;
@@ -325,11 +332,13 @@ contract NFTCollection is
         uint256[] memory mintedIds = new uint256[](count);
         for (uint256 i; i < count; ) {
             mintedIds[i] = startId + i;
-            unchecked { ++i; }
+            unchecked {
+                ++i;
+            }
         }
 
-        uint receiverContractCost = totalCost / 2;
-        uint receiverAddressCost = totalCost - receiverContractCost;
+        uint256 receiverContractCost = totalCost / 2;
+        uint256 receiverAddressCost = totalCost - receiverContractCost;
 
         paymentToken.safeTransferFrom(msg.sender, receiverContract, receiverContractCost);
         paymentToken.safeTransferFrom(msg.sender, receiverAddress, receiverAddressCost);
@@ -349,7 +358,9 @@ contract NFTCollection is
         uint256[] memory mintedIds = new uint256[](count);
         for (uint256 i; i < count; ) {
             mintedIds[i] = startId + i;
-            unchecked { ++i; }
+            unchecked {
+                ++i;
+            }
         }
 
         _mint(msg.sender, count);
@@ -370,18 +381,18 @@ contract NFTCollection is
 
     // ------------ ADMIN: RECEIVER / TOKEN ------------
 
-    function setReceiverContract(address _receiver) external onlyOwner {
-        require(_receiver != address(0));
+    function setReceiverContract(address newReceiver) external onlyOwner {
+        require(newReceiver != address(0));
         address prev = receiverContract;
-        receiverContract = _receiver;
-        emit ReceiverContractChanged(prev, _receiver);
+        receiverContract = newReceiver;
+        emit ReceiverContractChanged(prev, newReceiver);
     }
 
-    function setPaymentToken(address _token) external onlyOwner {
-        require(_token != address(0));
+    function setPaymentToken(address newToken) external onlyOwner {
+        require(newToken != address(0));
         address prev = address(paymentToken);
-        paymentToken = IERC20(_token);
-        emit PaymentTokenChanged(prev, _token);
+        paymentToken = IERC20(newToken);
+        emit PaymentTokenChanged(prev, newToken);
     }
 
     function withdrawERC20(uint256 amount) external onlyOwner nonReentrant {

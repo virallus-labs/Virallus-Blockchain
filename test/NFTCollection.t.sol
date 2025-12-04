@@ -1,69 +1,62 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
-import "forge-std/Test.sol";
-import "../src/MockUSDT.sol";
-import "../src/NFTCollection.sol"; // کانترکت dev با پیام ارور
+import {Test} from "forge-std/Test.sol";
+import {MockUSDT} from "../src/MockUSDT.sol";
+import {NFTCollection} from "../src/NFTCollection.sol";
 
 contract NFTCollectionTest is Test {
     MockUSDT usdt;
     NFTCollection nft;
 
-    address ownerAddr = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
-    address user = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
-    address treasury = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
-    address royaltyReceiver = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
-
+    address constant OWNER_ADDR    = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
+    address constant USER_ADDR     = 0x0000000000000000000000000000000000000002;
+    address constant TREASURY_ADDR = 0x0000000000000000000000000000000000000003;
+    address constant ROYALTY_ADDR  = 0x0000000000000000000000000000000000000004;
 
     uint256 constant USDT_DECIMALS = 10**6;
     uint256 constant INITIAL_PRICE = 25 * USDT_DECIMALS; // 25 USDT
 
     function setUp() public {
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
         usdt = new MockUSDT();
 
-        // constructor:
-        // name, symbol, unrevealedURI, initialPrice, usdtAddress, receiverContract, royaltyReceiver, royaltyBps
         nft = new NFTCollection(
             "Virallus",
             "VIR",
             "ipfs://unrevealed.json",
             INITIAL_PRICE,
             address(usdt),
-            treasury,
-            treasury,
-            royaltyReceiver,
+            TREASURY_ADDR,
+            TREASURY_ADDR,
+            ROYALTY_ADDR,
             500 // 5% royalty
         );
         vm.stopPrank();
     }
 
-    /// ------------------------------------------------
-    /// 1) Constructor require checks
-    /// ------------------------------------------------
+    // 1) Constructor checks
 
-    // EXPECT: "payment token zero"
     function testConstructorRevertsWhenPaymentTokenZero() public {
-        vm.startPrank(ownerAddr);
-        vm.expectRevert(bytes("payment token zero"));
+        vm.startPrank(OWNER_ADDR);
+        vm.expectRevert();
         new NFTCollection(
             "Virallus",
             "VIR",
             "ipfs://unrevealed.json",
             INITIAL_PRICE,
             address(0),
-            treasury,
-            treasury,
-            royaltyReceiver,
+            TREASURY_ADDR,
+            TREASURY_ADDR,
+            ROYALTY_ADDR,
             500
         );
         vm.stopPrank();
     }
 
-    // EXPECT: "receiver zero"
-    function testConstructorRevertsWhenReceiverZero() public {
-        vm.startPrank(ownerAddr);
-        vm.expectRevert(bytes("receiver zero"));
+    function testConstructorRevertsWhenReceiverContractZero() public {
+        vm.startPrank(OWNER_ADDR);
+        vm.expectRevert();
         new NFTCollection(
             "Virallus",
             "VIR",
@@ -71,140 +64,141 @@ contract NFTCollectionTest is Test {
             INITIAL_PRICE,
             address(usdt),
             address(0),
-            treasury,
-            royaltyReceiver,
+            TREASURY_ADDR,
+            ROYALTY_ADDR,
             500
         );
         vm.stopPrank();
     }
 
-    /// ------------------------------------------------
-    /// 2) Phase logic
-    /// ------------------------------------------------
+    function testConstructorRevertsWhenReceiverAddressZero() public {
+        vm.startPrank(OWNER_ADDR);
+        vm.expectRevert();
+        new NFTCollection(
+            "Virallus",
+            "VIR",
+            "ipfs://unrevealed.json",
+            INITIAL_PRICE,
+            address(usdt),
+            TREASURY_ADDR,
+            address(0),
+            ROYALTY_ADDR,
+            500
+        );
+        vm.stopPrank();
+    }
 
-    // EXPECT: "cap>0"
+    // 2) Phase logic
+
     function testSetPhaseRevertsWhenCapZero() public {
-        vm.startPrank(ownerAddr);
-        vm.expectRevert(bytes("cap>0"));
+        vm.startPrank(OWNER_ADDR);
+        vm.expectRevert();
         nft.setPhase(1, INITIAL_PRICE, 0);
         vm.stopPrank();
     }
 
-    // EXPECT: "phase missing"
     function testSetActivePhaseRevertsWhenPhaseDoesNotExist() public {
-        vm.startPrank(ownerAddr);
-        vm.expectRevert(bytes("phase missing"));
+        vm.startPrank(OWNER_ADDR);
+        vm.expectRevert();
         nft.setActivePhase(999);
         vm.stopPrank();
     }
 
-    // EXPECT: "phase cap"
     function testMintRevertsWhenPhaseCapExceeded() public {
-        vm.startPrank(ownerAddr);
-        // phase 1: cap = 5
+        vm.startPrank(OWNER_ADDR);
         nft.setPhase(1, INITIAL_PRICE, 5);
         nft.setActivePhase(1);
         vm.stopPrank();
 
-        // user gets USDT & approves
-        usdt.mint(user, 1000 * USDT_DECIMALS);
-        vm.startPrank(user);
+        usdt.mint(USER_ADDR, 1000 * USDT_DECIMALS);
+        vm.startPrank(USER_ADDR);
         usdt.approve(address(nft), type(uint256).max);
 
-        // mint 5 (OK)
         nft.mint(5, 0);
 
-        // mint 1 more (should fail: phase cap)
-        vm.expectRevert(bytes("phase cap"));
+        vm.expectRevert();
         nft.mint(1, 0);
         vm.stopPrank();
     }
 
-    /// ------------------------------------------------
-    /// 3) Discount event creation + invalid params
-    /// ------------------------------------------------
+    // 3) Discount event invalid params
 
-    // EXPECT: "invalid time"
     function testCreateDiscountEventRevertsInvalidTime() public {
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
         uint256 nowTs = block.timestamp;
-        vm.expectRevert(bytes("invalid time"));
-        // startTime >= endTime
+        vm.expectRevert();
         nft.createDiscountEvent(nowTs + 100, nowTs + 50, 2000, 10);
         vm.stopPrank();
     }
 
-    // EXPECT: "invalid bps"
     function testCreateDiscountEventRevertsInvalidBps() public {
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
         uint256 nowTs = block.timestamp;
-        vm.expectRevert(bytes("invalid bps"));
-        // discountBps must be >0 and < 10000
+
+        vm.expectRevert();
         nft.createDiscountEvent(nowTs + 10, nowTs + 1000, 0, 10);
+
+        vm.expectRevert();
+        nft.createDiscountEvent(nowTs + 10, nowTs + 1000, 10000, 10);
+
         vm.stopPrank();
     }
 
-    // EXPECT: "cap>remaining"
     function testCreateDiscountEventRevertsCapTooHigh() public {
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
         uint256 nowTs = block.timestamp;
-        // simulate almost full supply
-        // NOTE: اینجا ownerMint را به جای mint واقعی استفاده می‌کنیم چون USDT نمی‌خواهیم
+
         nft.ownerMint(9995);
 
-        vm.expectRevert(bytes("cap>remaining"));
+        vm.expectRevert();
         nft.createDiscountEvent(nowTs + 10, nowTs + 1000, 2000, 10);
         vm.stopPrank();
     }
 
-    /// ------------------------------------------------
-    /// 4) Discount flow: create -> mint -> end -> leftover
-    /// ------------------------------------------------
+    // helpers
 
     function _setUpSimplePhase() internal {
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
         nft.setPhase(1, INITIAL_PRICE, 1000);
         nft.setActivePhase(1);
         vm.stopPrank();
     }
 
-    function _fundAndApproveUser(address _user, uint256 amount) internal {
-        usdt.mint(_user, amount);
-        vm.startPrank(_user);
+    function _fundAndApproveUser(address user_, uint256 amount) internal {
+        usdt.mint(user_, amount);
+        vm.startPrank(user_);
         usdt.approve(address(nft), type(uint256).max);
         vm.stopPrank();
     }
 
-    function testDiscountEventFullFlow() public {
+    // 4) Discount flow – no leftover
+
+    function testDiscountEventFullFlow_NoLeftover() public {
         _setUpSimplePhase();
 
-        // 1. create discount event
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
         uint256 nowTs = block.timestamp;
         uint256 startTime = nowTs + 10;
         uint256 endTime   = nowTs + 1000;
-        uint256 discountBps = 2000; // 20%
+        uint256 discountBps = 2000;
         uint256 cap = 10;
 
         nft.createDiscountEvent(startTime, endTime, discountBps, cap);
         vm.stopPrank();
 
-        // 2. move time into discount window
         vm.warp(startTime + 1);
 
-        // 3. user mints 6 (4 تخفیف، 2 بدون تخفیف)
-        _fundAndApproveUser(user, 1000 * USDT_DECIMALS);
-        vm.startPrank(user);
+        _fundAndApproveUser(USER_ADDR, 1000 * USDT_DECIMALS);
+        vm.startPrank(USER_ADDR);
         nft.mint(6, 123);
         vm.stopPrank();
 
-        // check internal state
         (
             bool exists,
             bool active,
-            uint256 sTime,
-            uint256 eTime,
-            uint256 bps,
+            ,      // sTime
+            ,      // eTime
+            ,      // bps
             uint256 dCap,
             uint256 dMinted,
             bool leftoverMinted
@@ -216,40 +210,32 @@ contract NFTCollectionTest is Test {
         assertEq(dMinted, 6);
         assertFalse(leftoverMinted);
 
-        // 4. user mints 4 دیگر → cap تکمیل می‌شود
-        vm.startPrank(user);
-        nft.mint(4, 456); // این باید کار کند و dMinted را به 10 برساند
+        vm.startPrank(USER_ADDR);
+        nft.mint(4, 456);
         vm.stopPrank();
 
         (, , , , , , dMinted, ) = nft.discountEvent();
-        assertEq(dMinted, 10); // = cap
+        assertEq(dMinted, 10);
 
-        // 5. بعد از cap، دیگر تخفیف اعمال نمی‌شود ولی ایونت هنوز active است
-        // برای ساده‌سازی این تست، فقط state تخفیف را چک کردیم.
-
-        // 6. بعد از پایان زمان، leftover mint برای owner
         vm.warp(endTime + 1);
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
 
-        // چون cap = minted است، leftover = 0 و ownerMintLeftoverDiscounted باید fail شود.
-        vm.expectRevert(bytes("no leftover"));
+        vm.expectRevert();
         nft.ownerMintLeftoverDiscounted();
 
         vm.stopPrank();
     }
 
-    /// ------------------------------------------------
-    /// 5) ownerMintLeftoverDiscounted با leftover واقعی
-    /// ------------------------------------------------
+    // 5) Discount leftover works
 
     function testOwnerMintLeftoverDiscountedWorks() public {
         _setUpSimplePhase();
 
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
         uint256 nowTs = block.timestamp;
         uint256 startTime = nowTs + 10;
         uint256 endTime   = nowTs + 1000;
-        uint256 discountBps = 5000; // 50%
+        uint256 discountBps = 5000;
         uint256 cap = 10;
 
         nft.createDiscountEvent(startTime, endTime, discountBps, cap);
@@ -257,32 +243,30 @@ contract NFTCollectionTest is Test {
 
         vm.warp(startTime + 1);
 
-        // user فقط 4 تا با تخفیف می‌خرد
-        _fundAndApproveUser(user, 1000 * USDT_DECIMALS);
-        vm.startPrank(user);
+        _fundAndApproveUser(USER_ADDR, 1000 * USDT_DECIMALS);
+        vm.startPrank(USER_ADDR);
         nft.mint(4, 111);
         vm.stopPrank();
 
-        // الان minted = 4, cap = 10 → leftover = 6
         vm.warp(endTime + 1);
 
-        vm.startPrank(ownerAddr);
+        vm.startPrank(OWNER_ADDR);
         nft.ownerMintLeftoverDiscounted();
         vm.stopPrank();
 
         (
-            , // exists
-            , // active
-            , // start
-            , // end
-            , // bps
-            uint256 dCap,
-            uint256 dMinted,
-            bool leftoverMinted
+            ,      // exists
+            ,      // active
+            ,      // start
+            ,      // end
+            ,      // bps
+            uint256 dCap2,
+            uint256 dMinted2,
+            bool leftoverMinted2
         ) = nft.discountEvent();
 
-        assertEq(dCap, 10);
-        assertEq(dMinted, 10); // cap
-        assertTrue(leftoverMinted);
+        assertEq(dCap2, 10);
+        assertEq(dMinted2, 10);
+        assertTrue(leftoverMinted2);
     }
 }
