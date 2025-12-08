@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
+// e2a312f62facc953543adc6f10aa89d82d1b9047a6f0823fa8686f4cb2a87127 // 
 /*
   NFTCollection.sol - Size-optimized version
   - ERC721A (chiru-labs)

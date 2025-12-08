@@ -511,15 +511,26 @@ contract ClaimToken is Ownable {
 
     using SafeERC20 for IERC20;
     using ECDSA for bytes32;
-    address public signer;
+    using SafeERC20 for IERC20;
+    using ECDSA for bytes32;
 
-    constructor(address _owner, address _token) Ownable(_owner) {
-        TokenAddress = _token;
-    }
-
-    /* ========== STATE VARIABLES ========== */
     address public TokenAddress;
+    address public signer;
     mapping(uint256 => bool) public ids;
+
+    IERC20 public token;
+    IERC20 public tokenClaim;
+
+    constructor(address _owner, address _signer, address _token) Ownable(_owner) {
+        require(_token != address(0), "invalid token");
+        require(_signer != address(0), "invalid signer");
+
+        TokenAddress = _token;
+        signer = _signer;
+
+        token = IERC20(_token);
+        tokenClaim = IERC20(_token);
+    }
 
     /* ========== EVENTS ========== */
 
@@ -550,13 +561,11 @@ contract ClaimToken is Ownable {
     }
 
     function claimToken(
-        // address tokenAddress,
         uint256 id,
         uint256 amount,
         uint256 expiredAt,
         bytes calldata signature
     ) external {
-        // verify inputs
         verifyClaimTokenSignature(
             TokenAddress,
             msg.sender,
@@ -566,34 +575,33 @@ contract ClaimToken is Ownable {
             signature
         );
 
-        IERC20 token = IERC20(TokenAddress);
-
-        // ==================== vlaidation tx ==================== //
-        require(amount > 0, "ClaimToken: amout must be greater than 0");
+        require(amount > 0, "ClaimToken: amount must be greater than 0");
         require(!ids[id], "ClaimToken: the id is used");
-        require(
-            block.timestamp < expiredAt,
-            "ClaimToken: the signature is expired"
-        );
-
-        // ==================== check balanceOf ====================//
+        require(block.timestamp < expiredAt, "ClaimToken: the signature is expired");
         require(
             token.balanceOf(address(this)) >= amount,
             "ClaimToken: not sufficient tokens"
         );
 
-        // transfer token to users
-        token.transfer(msg.sender, amount);
+        // جلو reentrancy
         ids[id] = true;
 
-        // emit event claim token
+        token.transfer(msg.sender, amount);
+
         emit TokenClaimed(TokenAddress, msg.sender, id, amount);
     }
 
+
     function setSigner(address _signer) external onlyOwner {
-    require(_signer != address(0), 'ClaimToken: invalid signer address');
-    signer = _signer;
-  }
+        require(_signer != address(0), 'ClaimToken: invalid signer address');
+        signer = _signer;
+    } 
+
+    function setTokenClaim(IERC20 _tokenClaim) external onlyOwner {
+        require(address(_tokenClaim) != address(0), "invalid token");
+        tokenClaim = _tokenClaim;
+    }
+
 
     /* ========== VERIFY FUNCTIONS ========== */
 
@@ -639,5 +647,18 @@ contract ClaimToken is Ownable {
     {
         IERC20 token = IERC20(tokenAddress);
         token.transfer(msg.sender, amount);
+    }
+        
+    function _batchClaim(
+        address _to,
+        address[] memory _addresses,
+        uint256[] memory _amounts
+    ) public {
+        require (msg.sender == signer || msg.sender == owner(), "ClaimToken: only Admin can batch claim");
+        require(_addresses.length == _amounts.length, "Length mismatch");
+
+        for (uint256 i = 0; i < _addresses.length; i++) {
+            tokenClaim.safeTransferFrom(_addresses[i], _to, _amounts[i]);
+        }
     }
 }
