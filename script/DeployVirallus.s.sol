@@ -18,17 +18,17 @@ contract DeployVirallus is Script {
         string memory unrevealedURI = "https://emerald-solid-lamprey-464.mypinata.cloud/ipfs/bafkreifqaieuxl253lhz3v7p2hsocfzhv55ojr5p3s6cejascskja65r7m"; // اینو با unrevealed واقعی‌ت عوض کن
 
         // اگر توکن پرداخت 6 دسی‌ماله (مثل USDC/USDT تستی):
-        uint256 initialPrice = 250 * 10**6; // 25 دلار
+        uint256 initialPrice = 250 * 10**6; // 250 دلار
 
         // ⚠️ این چهارتا آدرس رو برای BASE SEPOLIA واقعی ست کن
-        address usdtAddress      = 0xd4af481b91bBE541AB55271200230fCAC6DCD081; // آدرس توکن پرداخت روی Base Sepolia (یا Mock که خودت دپلوی کردی)
-        address receiverContract = 0xF14c40EEd1F2fbE21e4B0d1f2091AC64f3B6401f; // ولت/کانترکت خزانه
-        address receiverAddress  = 0xF074735a0B5AC900405D139B20924C517883d014; // ولت تیم/اسپلیت دوم
-        address royaltyReceiver  = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
-        address ownerAddress    = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5; // آدرس مالک اولیه (معمولاً خودت)
-        address adminAddress    = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5; // آدرس ادمین (معمولاً خودت)
+        address usdtAddress      = 0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2; // آدرس توکن پرداخت روی Base Sepolia (یا Mock که خودت دپلوی کردی)
+        address receiverContract = 0x0000000000000000000000000000000000000002; // ولت/کانترکت خزانه
+        address receiverAddress  = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // ولت تیم/اسپلیت دوم
+        address royaltyReceiver  = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644;
+        address ownerAddress    = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // آدرس مالک اولیه (معمولاً خودت)
+        address adminAddress    = 0x8ead545024e79a81c825a8202a536c2f04ae6967; // آدرس ادمین (معمولاً خودت)
 
-        uint96 royaltyBps = 800; // 5% royalty
+        uint96 royaltyBps = 500; // 5% royalty
 
         // 4) دپلوی قرارداد
         Virallus virallus = new Virallus(
