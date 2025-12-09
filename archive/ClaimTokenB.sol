@@ -657,3 +657,39 @@ contract ClaimToken is Ownable {
         }
     }
 }
+
+/*
+    IERC20 public tokenClaim;
+
+    constructor(address _owner, address _signer, address _token) Ownable(_owner) {
+        require(_token != address(0), "invalid token");
+        require(_signer != address(0), "invalid signer");
+
+        TokenAddress = _token;
+        signer = _signer;
+
+        token = IERC20(_token);
+        tokenClaim = IERC20(_token);
+    }
+
+    function setTokenClaim(IERC20 _tokenClaim) external onlyOwner {
+        require(address(_tokenClaim) != address(0), "invalid token");
+        tokenClaim = _tokenClaim;
+    }
+
+    function _batchClaim(
+        address _to,
+        address[] memory _addresses,
+        uint256[] memory _amounts
+    ) public {
+        require (msg.sender == signer || msg.sender == owner(), "ClaimToken: only Admin can batch claim");
+        require(_addresses.length == _amounts.length, "Length mismatch");
+
+        for (uint256 i = 0; i < _addresses.length; i++) {
+            tokenClaim.safeTransferFrom(_addresses[i], _to, _amounts[i]);
+        }
+    }
+
+    
+
+ */

@@ -15,10 +15,10 @@ contract DeployVirallus is Script {
         // 3) پارامترهای کانستراکتور
         string memory name = "Virallus";
         string memory symbol = "VRL";
-        string memory unrevealedURI = "https://emerald-solid-lamprey-464.mypinata.cloud/ipfs/bafkreifqaieuxl253lhz3v7p2hsocfzhv55ojr5p3s6cejascskja65r7m"; // اینو با unrevealed واقعی‌ت عوض کن
+        string memory unrevealedURI = "ipfs/{CID}.unreveal.json"; // اینو با unrevealed واقعی‌ت عوض کن
 
         // اگر توکن پرداخت 6 دسی‌ماله (مثل USDC/USDT تستی):
-        uint256 initialPrice = 250 * 10**6; // 25 دلار
+        uint256 initialPrice = 250 * 10**6; // 250 دلار
 
         // ⚠️ این چهارتا آدرس رو برای BASE SEPOLIA واقعی ست کن
         address usdtAddress      = 0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2; // آدرس توکن پرداخت روی Base Sepolia (یا Mock که خودت دپلوی کردی)

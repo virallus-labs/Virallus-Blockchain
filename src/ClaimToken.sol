@@ -380,10 +380,10 @@ library SafeERC20 {
     function _callOptionalReturn(IERC20 token, bytes memory data) private {
         uint256 returnSize;
         uint256 returnValue;
-        assembly ("memory-safe") {
+        assembly {
             let success := call(
                 gas(),
-                address(token),
+                token,
                 0,
                 add(data, 0x20),
                 mload(data),
@@ -414,10 +414,10 @@ library SafeERC20 {
         bool success;
         uint256 returnSize;
         uint256 returnValue;
-        assembly ("memory-safe") {
+        assembly {
             success := call(
                 gas(),
-                address(token),
+                token,
                 0,
                 add(data, 0x20),
                 mload(data),
@@ -507,22 +507,20 @@ contract ClaimToken is Ownable {
     using SafeERC20 for IERC20;
     using ECDSA for bytes32;
 
-    address public TokenAddress;
+    address public rewardTokenAddress;
     address public signer;
     mapping(uint256 => bool) public ids;
 
-    IERC20 public token;
-    IERC20 public tokenClaim;
+    IERC20 public rewardToken;
 
     constructor(address _owner, address _signer, address _token) Ownable(_owner) {
         require(_token != address(0), "invalid token");
         require(_signer != address(0), "invalid signer");
 
-        TokenAddress = _token;
+        rewardTokenAddress = _token;
         signer = _signer;
 
-        token = IERC20(_token);
-        tokenClaim = IERC20(_token);
+        rewardToken = IERC20(_token);
     }
 
     /* ========== EVENTS ========== */
@@ -560,7 +558,7 @@ contract ClaimToken is Ownable {
         bytes calldata signature
     ) external {
         verifyClaimTokenSignature(
-            TokenAddress,
+            rewardTokenAddress,
             msg.sender,
             id,
             amount,
@@ -572,16 +570,16 @@ contract ClaimToken is Ownable {
         require(!ids[id], "ClaimToken: the id is used");
         require(block.timestamp < expiredAt, "ClaimToken: the signature is expired");
         require(
-            token.balanceOf(address(this)) >= amount,
+            rewardToken.balanceOf(address(this)) >= amount,
             "ClaimToken: not sufficient tokens"
         );
 
         // جلو reentrancy
         ids[id] = true;
 
-        token.transfer(msg.sender, amount);
+        rewardToken.transfer(msg.sender, amount);
 
-        emit TokenClaimed(TokenAddress, msg.sender, id, amount);
+        emit TokenClaimed(rewardTokenAddress, msg.sender, id, amount);
     }
 
 
@@ -589,12 +587,6 @@ contract ClaimToken is Ownable {
         require(_signer != address(0), 'ClaimToken: invalid signer address');
         signer = _signer;
     } 
-
-    function setTokenClaim(IERC20 _tokenClaim) external onlyOwner {
-        require(address(_tokenClaim) != address(0), "invalid token");
-        tokenClaim = _tokenClaim;
-    }
-
 
     /* ========== VERIFY FUNCTIONS ========== */
 
@@ -629,16 +621,16 @@ contract ClaimToken is Ownable {
         require(os);
     }
 
-    function withdrawTokens(IERC20 token__) public onlyOwner {
-        uint256 balance = token__.balanceOf(address(this));
-        token__.transfer(msg.sender, balance);
+    function withdrawTokens(IERC20 _token) public onlyOwner {
+        uint256 balance = _token.balanceOf(address(this));
+        _token.transfer(msg.sender, balance);
     }
 
-    function withdrawManualy(address tokenAddress, uint256 amount)
+    function withdrawManualy(address _token, uint256 amount)
         external
         onlyOwner
     {
-        IERC20 token__ = IERC20(tokenAddress);
-        token__.transfer(msg.sender, amount);
+        IERC20 token = IERC20(_token);
+        token.transfer(msg.sender, amount);
     }
 }
