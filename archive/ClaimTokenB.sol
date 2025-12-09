@@ -1,12 +1,7 @@
-/**
- *Submitted for verification at Etherscan.io on 2024-10-14
-*/
-
-/**
- *Submitted for verification at Etherscan.io on 2024-09-26
-*/
-
 // SPDX-License-Identifier: MIT
+
+
+//// 569d07c483dd8e660ae52ef8f537ded88168ceae71bbea2ee934dba41244ae9a
 
 pragma solidity ^0.8.0;
 
@@ -648,7 +643,7 @@ contract ClaimToken is Ownable {
         IERC20 token = IERC20(tokenAddress);
         token.transfer(msg.sender, amount);
     }
-        
+
     function _batchClaim(
         address _to,
         address[] memory _addresses,
