@@ -26,7 +26,7 @@ contract DeployVirallus is Script {
         address receiverAddress  = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // ولت تیم/اسپلیت دوم
         address royaltyReceiver  = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644;
         address ownerAddress    = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // آدرس مالک اولیه (معمولاً خودت)
-        address adminAddress    = 0x8ead545024e79a81c825a8202a536c2f04ae6967; // آدرس ادمین (معمولاً خودت)
+        address adminAddress    = 0x8eaD545024E79a81C825a8202a536C2F04AE6967; // آدرس ادمین (معمولاً خودت)
 
         uint96 royaltyBps = 500; // 5% royalty
 
