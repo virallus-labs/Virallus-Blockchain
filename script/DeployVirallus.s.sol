@@ -51,3 +51,10 @@ contract DeployVirallus is Script {
         vm.stopBroadcast();
     }
 }
+
+/**
+ forge script script/DeployVirallus.s.sol:DeployVirallus \                     
+  --rpc-url $BASE_MAINNET_RPC_URL \
+  --broadcast \
+  -vvvv 
+ */
