@@ -49,6 +49,7 @@ contract Virallus is
     IERC20 public paymentToken;
     address public receiverContract;
     address public receiverAddress;
+    address public adminAddress;
 
     string private baseURI;
     string private unrevealedURI;
@@ -105,6 +106,7 @@ contract Virallus is
         address _receiverAddress,
         address _royaltyReceiver,
         address _ownerAddress,
+        address _adminAddress,
         uint96 _royaltyBps
     ) ERC721A(_name, _symbol) Ownable(_ownerAddress) {
         unrevealedURI = _unrevealedURI;
@@ -118,6 +120,9 @@ contract Virallus is
 
         require(_receiverAddress != address(0));
         receiverAddress = _receiverAddress;
+
+        require(_adminAddress != address(0));
+        adminAddress = _adminAddress;
 
         if (_royaltyReceiver != address(0) && _royaltyBps <= _feeDenominator()) {
             _setDefaultRoyalty(_royaltyReceiver, _royaltyBps);
@@ -139,7 +144,7 @@ contract Virallus is
     }
 
     modifier onlyManagerOrOwner() {
-        require(owner() == _msgSender());
+        require(owner() == _msgSender() || adminAddress == _msgSender());
         _;
     }
 
