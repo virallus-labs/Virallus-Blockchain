@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
-
+/***************************************************************************
+ *   ██╗   ██╗██╗██████╗  █████╗ ██╗     ██╗     ██╗   ██╗███████╗███████╗ *
+ *   ██║   ██║██║██╔══██╗██╔══██╗██║     ██║     ██║   ██║██╔════╝██╔════╝ *
+ *   ██║   ██║██║██████╔╝███████║██║     ██║     ██║   ██║█████╗  ███████╗ *
+ *   ╚██╗ ██╔╝██║██╔══██╗██╔══██║██║     ██║     ██║   ██║██╔══╝  ╚════██║ *
+ *    ╚████╔╝ ██║██║  ██║██║  ██║███████╗███████╗╚██████╔╝███████╗███████║ *
+ *     ╚═══╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚══════╝ ╚═════╝ ╚══════╝╚══════╝ *
+ *                                                                         *
+ *                         VIRALLUS — NFT COLLECTION                        *
+ ***************************************************************************/
+ 
+// 569d07c483dd8e660ae52ef8f537ded88168ceae71bbea2ee934dba41244ae9a
 /*
   NFTCollection.sol - Size-optimized version
   - ERC721A (chiru-labs)
@@ -15,16 +26,6 @@ pragma solidity ^0.8.19;
   - manual reveal (unrevealedURI until reveal)
   - token ids start at 0
 */
-// 569d07c483dd8e660ae52ef8f537ded88168ceae71bbea2ee934dba41244ae9a
-
-// import "https://raw.githubusercontent.com/chiru-labs/ERC721A/main/contracts/ERC721A.sol";
-
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/IERC20.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/ERC20/utils/SafeERC20.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/access/Ownable.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/ReentrancyGuard.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/security/Pausable.sol";
-// import "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v4.9.3/contracts/token/common/ERC2981.sol";
 
 import {ERC721A} from "ERC721A/ERC721A.sol";
 
