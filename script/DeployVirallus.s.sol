@@ -21,12 +21,12 @@ contract DeployVirallus is Script {
         uint256 initialPrice = 250 * 10**6; // 250 دلار
 
         // ⚠️ این چهارتا آدرس رو برای BASE SEPOLIA واقعی ست کن
-        address usdtAddress      = 0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2; // آدرس توکن پرداخت روی Base Sepolia (یا Mock که خودت دپلوی کردی)
+        address usdtAddress      = 0xd4af481b91bBE541AB55271200230fCAC6DCD081; // آدرس توکن پرداخت روی Base Sepolia (یا Mock که خودت دپلوی کردی)
         address receiverContract = 0x0000000000000000000000000000000000000002; // ولت/کانترکت خزانه
-        address receiverAddress  = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // ولت تیم/اسپلیت دوم
-        address royaltyReceiver  = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644;
-        address ownerAddress    = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // آدرس مالک اولیه (معمولاً خودت)
-        address adminAddress    = 0x8eaD545024E79a81C825a8202a536C2F04AE6967; // آدرس ادمین (معمولاً خودت)
+        address receiverAddress  = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5; // ولت تیم/اسپلیت دوم
+        address royaltyReceiver  = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
+        address ownerAddress    = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5; // آدرس مالک اولیه (معمولاً خودت)
+        address adminAddress    = 0xdFF1824bE88e9b916869Fc05D2156F54be2a5b35; // آدرس ادمین (معمولاً خودت)
 
         uint96 royaltyBps = 500; // 5% royalty
 
