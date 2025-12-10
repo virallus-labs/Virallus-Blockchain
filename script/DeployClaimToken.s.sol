@@ -30,3 +30,10 @@ contract DeployClaimToken is Script {
         console2.log("Reward token:", rewardToken);
     }
 }
+
+//  forge script script/DeployClaimToken.s.sol:DeployClaimToken \                     
+//   --rpc-url $BASE_SEPOLIA_RPC_URL \
+//   --broadcast \
+//   --skip-simulation \
+//   --verify \
+//   -vvvv 
