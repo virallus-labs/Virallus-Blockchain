@@ -15,14 +15,14 @@ contract DeployVirallus is Script {
         // 3) پارامترهای کانستراکتور
         string memory name = "Virallus";
         string memory symbol = "VRL";
-        string memory unrevealedURI = "https://emerald-solid-lamprey-464.mypinata.cloud/ipfs/bafkreifqaieuxl253lhz3v7p2hsocfzhv55ojr5p3s6cejascskja65r7m"; // اینو با unrevealed واقعی‌ت عوض کن
+        string memory unrevealedURI = "https://emerald-cheerful-quelea-25.mypinata.cloud/ipfs/bafkreicc5ukgkrtr64lgtk2ljjlgz5rv74bjlevmbvuidf5xs36sbxc66e"; // اینو با unrevealed واقعی‌ت عوض کن
 
         // اگر توکن پرداخت 6 دسی‌ماله (مثل USDC/USDT تستی):
         uint256 initialPrice = 250 * 10**6; // 250 دلار
 
         // ⚠️ این چهارتا آدرس رو برای BASE SEPOLIA واقعی ست کن
         address usdtAddress      = 0xd4af481b91bBE541AB55271200230fCAC6DCD081; // آدرس توکن پرداخت روی Base Sepolia (یا Mock که خودت دپلوی کردی)
-        address receiverContract = 0xA1eb9dEb0d301Eb59F6A09BE1C9a23E0308FA037; // ولت/کانترکت خزانه
+        address receiverContract = 0x2E0c9C19Bb6AB032Da4A8191E8eB44Eb0cc1B890; // ولت/کانترکت خزانه
         address receiverAddress  = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5; // ولت تیم/اسپلیت دوم
         address royaltyReceiver  = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
         address ownerAddress    = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5; // آدرس مالک اولیه (معمولاً خودت)
@@ -51,10 +51,6 @@ contract DeployVirallus is Script {
         vm.stopBroadcast();
     }
 }
-
-// forge script script/DeployVirallus.s.sol:DeployVirallus \
-//   --rpc-url "$BASE_SEPOLIA_RPC_URL" \
-//   --broadcast \
-//   --skip-simulation \
-//   --verify \
-//   -vvvv
+/**
+forge script script/DeployVirallus.s.sol:DeployVirallus \--rpc-url "$BASE_SEPOLIA_RPC_URL" \--broadcast \--skip-simulation \--verify \-vvvv
+ */
