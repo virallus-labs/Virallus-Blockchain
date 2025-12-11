@@ -22,7 +22,7 @@ contract DeployVirallus is Script {
 
         // ⚠️ این چهارتا آدرس رو برای BASE SEPOLIA واقعی ست کن
         address usdtAddress      = 0xd4af481b91bBE541AB55271200230fCAC6DCD081; // آدرس توکن پرداخت روی Base Sepolia (یا Mock که خودت دپلوی کردی)
-        address receiverContract = 0x2E0c9C19Bb6AB032Da4A8191E8eB44Eb0cc1B890; // ولت/کانترکت خزانه
+        address receiverContract = 0x4eB5d4421BE1da6c153da6f989c475F79E09b46e; // ولت/کانترکت خزانه
         address receiverAddress  = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5; // ولت تیم/اسپلیت دوم
         address royaltyReceiver  = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5;
         address ownerAddress    = 0x7De8BEFf92a498Ddf28C8ACE0eD0298aD61Ee5B5; // آدرس مالک اولیه (معمولاً خودت)
