@@ -15,7 +15,7 @@ contract DeployVirallus is Script {
         // 3) پارامترهای کانستراکتور
         string memory name = "Virallus";
         string memory symbol = "VRL";
-        string memory unrevealedURI = "https://emerald-cheerful-quelea-25.mypinata.cloud/ipfs/bafkreicc5ukgkrtr64lgtk2ljjlgz5rv74bjlevmbvuidf5xs36sbxc66e"; // اینو با unrevealed واقعی‌ت عوض کن
+        string memory unrevealedURI = "https://emerald-cheerful-quelea-25.mypinata.cloud/ipfs/bafkreignswy7yv6bl4apzo63gjg4lsmxp6cbj373f4edt3fcjhwjn7tu4i"; // اینو با unrevealed واقعی‌ت عوض کن
 
         // اگر توکن پرداخت 6 دسی‌ماله (مثل USDC/USDT تستی):
         uint256 initialPrice = 250 * 10**6; // 250 دلار
