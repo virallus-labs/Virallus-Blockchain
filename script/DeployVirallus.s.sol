@@ -53,12 +53,7 @@ contract DeployVirallus is Script {
 }
 
 /**
- forge script script/DeployVirallus.s.sol:DeployVirallus \                     
---rpc-url $BASE_MAINNET_RPC_URL \
---broadcast \
---skip-simulation \
---verify \
--vvvv
+ forge script script/DeployVirallus.s.sol:DeployVirallus \--rpc-url $BASE_MAINNET_RPC_URL \--broadcast \--skip-simulation \--verify \-vvvv
  */
 
 // forge script script/DeployVirallus.s.sol:DeployVirallus \
