@@ -566,18 +566,20 @@ contract ClaimToken is Ownable {
             signature
         );
 
+        IERC20 token = IERC20(rewardToken);
+
         require(amount > 0, "ClaimToken: amount must be greater than 0");
         require(!ids[id], "ClaimToken: the id is used");
         require(block.timestamp < expiredAt, "ClaimToken: the signature is expired");
         require(
-            rewardToken.balanceOf(address(this)) >= amount,
+            token.balanceOf(address(this)) >= amount,
             "ClaimToken: not sufficient tokens"
         );
 
         // جلو reentrancy
         ids[id] = true;
 
-        rewardToken.transfer(msg.sender, amount);
+        token.transfer(msg.sender, amount);
 
         emit TokenClaimed(rewardTokenAddress, msg.sender, id, amount);
     }

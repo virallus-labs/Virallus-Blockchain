@@ -32,10 +32,5 @@ contract DeployClaimToken is Script {
 }
 
 /**
- forge script script/DeployClaimToken.s.sol:DeployClaimToken \                     
---rpc-url $BASE_MAINNET_RPC_URL \
---broadcast \
---skip-simulation \
---verify \
--vvvv
+forge script script/DeployClaimToken.s.sol:DeployClaimToken \--rpc-url $BASE_MAINNET_RPC_URL \--broadcast \--skip-simulation \--verify \-vvvv
  */

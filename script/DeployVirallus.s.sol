@@ -22,7 +22,7 @@ contract DeployVirallus is Script {
 
         // ⚠️ این چهارتا آدرس رو برای BASE SEPOLIA واقعی ست کن
         address usdtAddress      = 0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2; // آدرس توکن پرداخت روی Base Sepolia (یا Mock که خودت دپلوی کردی)
-        address receiverContract = 0x0000000000000000000000000000000000000002; // ClaimToken.sol ولت/کانترکت خزانه
+        address receiverContract = 0xd0b2a2Faf101674E1ECe8D165a9AEB1d83DC07BD; // ClaimToken.sol ولت/کانترکت خزانه
         address receiverAddress  = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // ولت تیم/اسپلیت دوم
         address royaltyReceiver  = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // ولت دریافت‌کننده رویالتی
         address ownerAddress    = 0xDF02bd9bf782d686a8521F90CBB7E1E03f291644; // آدرس مالک اولیه (معمولاً صاحب پروژه)
@@ -53,7 +53,7 @@ contract DeployVirallus is Script {
 }
 
 /**
- forge script script/DeployVirallus.s.sol:DeployVirallus \--rpc-url $BASE_MAINNET_RPC_URL \--broadcast \--skip-simulation \--verify \-vvvv
+forge script script/DeployVirallus.s.sol:DeployVirallus \--rpc-url $BASE_MAINNET_RPC_URL \--broadcast \--skip-simulation \--verify \-vvvv
  */
 
 // forge script script/DeployVirallus.s.sol:DeployVirallus \
