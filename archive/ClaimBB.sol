@@ -528,6 +528,7 @@ contract ClaimToken is Ownable {
     }
 
     /* ========== STATE VARIABLES ========== */
+    address public rewardTokenAddress;
     address public usdtAddress;
     mapping(uint256 => bool) public ids;
 
@@ -574,7 +575,8 @@ contract ClaimToken is Ownable {
             signature
         );
 
-        IERC20 token = IERC20(rewardToken);
+        IERC20 token = IERC20(rewardTokenAddress);
+        
 
         require(amount > 0, "ClaimToken: amount must be greater than 0");
         require(!ids[id], "ClaimToken: the id is used");
