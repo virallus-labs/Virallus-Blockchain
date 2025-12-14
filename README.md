@@ -1,66 +1,67 @@
-## Foundry
+# 🦠 Virallus — NFT Infrastructure on Base
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+**Virallus** is a next-generation NFT collection and on-chain infrastructure built on **Base Mainnet**, designed for scalable minting, phased pricing, discount events, and secure token-based interactions.
 
-Foundry consists of:
+This repository contains the **core smart contracts**, **deployment scripts**, and **test suites** for the Virallus ecosystem.
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+---
 
-## Documentation
+## 🔗 Live Contracts (Base Mainnet)
 
-https://book.getfoundry.sh/
+- **Virallus NFT (ERC-721A)**  
+  `0x0FcC841c44b5b300D3358fd75Ce2c9B53F191E59`
 
-## Usage
+- **ClaimToken Contract**  
+  _(verified on Base Mainnet)_
 
-### Build
+> All contracts are fully verified on **BaseScan**.
 
-```shell
-$ forge build
-```
+---
 
-### Test
+## 🧬 Key Features
 
-```shell
-$ forge test
-```
+### Virallus NFT Contract
+- ERC-721A (gas-optimized batch minting)
+- Max supply enforcement
+- Phased minting with per-phase caps
+- Global & phase-based pricing
+- Time-based discount events
+- Owner mint & leftover discount mint
+- Manual reveal (unrevealed → revealed metadata)
+- ERC-2981 royalties
+- Pausable & reentrancy-protected
+- Admin / owner role separation
 
-### Format
+### ClaimToken Contract
+- Secure off-chain signature-based claiming
+- ECDSA verification
+- One-time claim protection
+- Owner-controlled signer & token
+- Safe ERC20 transfers
 
-```shell
-$ forge fmt
-```
+---
 
-### Gas Snapshots
+## 🧱 Tech Stack
 
-```shell
-$ forge snapshot
-```
+- **Solidity** `^0.8.x`
+- **Foundry** (forge / cast / anvil)
+- **ERC-721A** — Chiru Labs
+- **OpenZeppelin Contracts**
+- **Base Network**
 
-### Anvil
+---
 
-```shell
-$ anvil
-```
+## 📂 Repository Structure
 
-### Deploy
-
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
-
-### Cast
-
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+```text
+.
+├── src/                # Core smart contracts
+│   ├── Virallus.sol
+│   └── ClaimToken.sol
+├── script/             # Deployment scripts (Foundry)
+│   ├── DeployVirallus.s.sol
+│   └── DeployClaimToken.s.sol
+├── test/               # Test suites
+├── lib/                # External libraries (submodules)
+├── broadcast/          # Deployment artifacts
+└── README.md
